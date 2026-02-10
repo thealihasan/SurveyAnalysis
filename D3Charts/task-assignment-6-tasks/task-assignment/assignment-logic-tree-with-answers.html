@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Assignment Rule Logic Tree with Answer Text</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 5px;
+        }
+        
+        select, button {
+            padding: 8px 12px;
+            font-size: 14px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-right: 10px;
+        }
+        
+        button {
+            background: #0066cc;
+            color: white;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background: #0052a3;
+        }
+        
+        #chart {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        
+        .node circle {
+            fill: #fff;
+            stroke: steelblue;
+            stroke-width: 3px;
+            cursor: pointer;
+        }
+        
+        .node.or-node circle {
+            fill: #ffebcd;
+            stroke: #ff8c00;
+        }
+        
+        .node.and-node circle {
+            fill: #e0f7fa;
+            stroke: #0097a7;
+        }
+        
+        .node.answer-node circle {
+            fill: #c8e6c9;
+            stroke: #4caf50;
+        }
+        
+        .node text {
+            font: 12px sans-serif;
+            cursor: pointer;
+        }
+        
+        .link {
+            fill: none;
+            stroke: #ccc;
+            stroke-width: 2px;
+        }
+        
+        .info-panel {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f0f8ff;
+            border-left: 4px solid #0066cc;
+            border-radius: 4px;
+        }
+        
+        .legend {
+            margin-top: 10px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid;
+        }
+        
+        .tooltip {
+            position: absolute;
+            text-align: left;
+            padding: 12px;
+            font: 12px sans-serif;
+            background: white;
+            border: 2px solid #0066cc;
+            border-radius: 6px;
+            pointer-events: none;
+            opacity: 0;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            max-width: 400px;
+            z-index: 1000;
+        }
+        
+        .tooltip-title {
+            font-weight: bold;
+            color: #0066cc;
+            margin-bottom: 5px;
+        }
+        
+        .tooltip-content {
+            color: #333;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Assignment Rule Logic Tree Visualization (with Answer Text)</h1>
+        <p>Interactive tree diagram showing the logical structure of assignment rules with full answer descriptions</p>
+        
+        <div class="controls">
+            <label for="ruleSelect">Select Assignment Rule: </label>
+            <select id="ruleSelect"></select>
+            <button onclick="resetZoom()">Reset Zoom</button>
+            <button onclick="expandAll()">Expand All</button>
+            <button onclick="collapseAll()">Collapse All</button>
+        </div>
+        
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color" style="background: #fff; border-color: steelblue;"></div>
+                <span>Root Node</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ffebcd; border-color: #ff8c00;"></div>
+                <span>OR Operator</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #e0f7fa; border-color: #0097a7;"></div>
+                <span>AND Operator</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #c8e6c9; border-color: #4caf50;"></div>
+                <span>Answer ID (hover for full text)</span>
+            </div>
+        </div>
+        
+        <div id="chart"></div>
+        
+        <div class="info-panel" id="infoPanel">
+            <strong>Instructions:</strong>
+            <ul>
+                <li>Select a rule from the dropdown to visualize its logic tree</li>
+                <li>Click on nodes to expand/collapse branches</li>
+                <li>Hover over Answer ID nodes to see the full answer text</li>
+                <li>Green nodes represent AnswerID conditions</li>
+                <li>Orange nodes represent OR operations</li>
+                <li>Blue nodes represent AND operations</li>
+            </ul>
+        </div>
+    </div>
+    
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // Load answer text from Survey CSV - using first 50 answers as sample
+        const answerTextMap = {
+            "S0Q1A1": "Component SDL - An SDL project for a component or set of components in Hardware, Firmware, or Software",
+            "S0Q1A2": "Platform/System SDL - A system-level SDL project for Intel platforms",
+            "S0Q1A3": "Test Chip Silicon SDL - A test chip developed for customer evaluation purposes",
+            "S0Q2A1": "Hardware - A hardware solution includes hardware platforms, hardware systems, FPGA, PCIe cards, SoCs (including IP)",
+            "S0Q2A2": "Firmware - Firmware includes projects that interface with both hardware and other software",
+            "S0Q2A3": "Software - Software includes drivers, operating system software, application layer software",
+            "S0Q3A1": "HW IP - Lowest level building block, written in a HW design/definition language",
+            "S0Q3A2": "SoC - System on Chip - A collection of IPs integrated onto a single silicon chip",
+            "S0Q3A3": "Compute Die - A collection of IPs integrated onto a single silicon chip",
+            "S0Q3A4": "CPU Core - A collection of IPs integrated onto a single silicon chip",
+            "S0Q3A5": "Circuit Board/Motherboard/Mainboard - Central circuit board for a system",
+            "S0Q3A6": "Add-in Card - A small circuit board that plugs into a socket or expansion slot",
+            "S0Q3A7": "HW Tool or Utility - HW Tool or utility provided to Intel customers/business partners",
+            "S0Q4A1": "Soft IP - Lowest level building block, written in a HW design/definition language",
+            "S0Q4A2": "Hardened IP - IP block that will be hardened/finalized for delivery as a single unit",
+            "S0Q4A3": "Analog IP - The IP that cannot be expressed in a HW design language",
+            "S0Q4A4": "Post-Si Phase is out of scope - Project scope does not include post-silicon integration",
+            "S0Q5A1": "BIOS/UEFI - Provides the primary interface between platform and operating system",
+            "S0Q5A2": "FW Security Engine - Security and management subsystems isolated from the rest of the platform",
+            "S0Q5A3": "Device FW - Space constrained, device FW doesn't typically have an OS",
+            "S0Q5A4": "Embedded OS - Minimalistic operating system developed for standalone hardware",
+            "S0Q5A5": "Other Component-level FW - For *code, IP FW, ACM and bootloaders",
+            "S0Q6A1": "Low-level FW - Instruction set for register operations, includes uCode, pCode, aCode",
+            "S0Q6A2": "IP Firmware - Firmware written to support HW IP",
+            "S0Q6A3": "Bootloader - Small FW module that runs at power-on to load embedded OS kernel",
+            "S0Q6A4": "ACM FW - Firmware for an Access Control Module",
+            "S0Q7A1": "Software components - Includes software applications, libraries, drivers, kernel modules",
+            "S0Q7A2": "Network-facing software - Includes cloud services, web applications, web services",
+            "S0Q7A3": "Software Component Integrations - Includes docker images, operating system images",
+            "S0Q7A4": "SW Tools and Utilities - Includes compilers, code snippets, configuration tools",
+            "S1Q1A1": "Developing or modifying a security feature",
+            "S1Q1A2": "Product marketing is or will be making security claims regarding product",
+            "S1Q1A3": "Products provides or gates network connectivity",
+            "S1Q1A4": "Includes components developed to an Intel specification by an external third party",
+            "S1Q1A5": "Security Assessment/Validation will be done by an external entity",
+            "S1Q1A6": "Intel Labs Research Project",
+            "S1Q2A1": "Cloud Service - Project will be deployed on a public or private cloud",
+            "S1Q2A2": "Network deployment is in scope",
+            "S1Q3A1": "Utilizes a build/test pipeline - Examples includes GitHub actions, Azure DevOps",
+            "S1Q3A2": "Includes digitally signed artifacts",
+            "S1Q3A3": "Includes an Installer",
+            "S1Q3A4": "Includes a User Interface",
+            "S1Q3A5": "Includes a Database",
+            "S1Q3A6": "Includes a kernel driver",
+            "S1Q3A7": "Includes configuration, debug, or test tool",
+            "S1Q4A1": "Uses Open Source Components",
+            "S1Q4A2": "Uses 3rd-Party COTS components",
+            "S1Q5A1": "Includes 3rd-party COTS HW IP components",
+            "S1Q6A1": "Developed for use in Military, Intelligence, Nuclear, Biochemical, Defense, or Space",
+            "S1Q7A1": "Executable Binary",
+            "S1Q7A2": "Source Code",
+            "S1Q7A3": "Simics model",
+            "S1Q8A1": "Open source project managed by Intel",
+            "S1Q8A3": "Upstreaming to a non-Intel open source project",
+            "S1Q8A5": "Proprietary software or firmware (not open source)",
+            "S4Q1A2": "Supports non-volatile memory (NVM)",
+            "S4Q1A3": "Low-level firmware runs on limited flash memory",
+            "S4Q1A4": "Chassis (or NOC) interconnects",
+            "S4Q1A5": "Contains security sensitive fuses",
+            "S4Q2A1": "Access control is in scope for assets or privileged resources",
+            "S4Q2A2": "Supports IOSF interface",
+            "S4Q2A4": "Has exposure to untrusted components or data",
+            "S4Q2A5": "Exposes Power or Telemetry data",
+            "S4Q3A1": "Provides DFX &/or debug capabilities",
+            "S6Q2A1": "File uploads or file transfer",
+            "S6Q2A2": "Provides a REST API",
+            "S6Q2A3": "Other HTTP interface",
+            "S6Q2A4": "Non-HTTP web service or API",
+            "S6Q5A4": "Remote control or access to a consumer device",
+            "S7Q1A1": "Using a 3rd-party cryptographic solution",
+            "S7Q1A2": "Reusing an existing Intel cryptographic implementation",
+            "S7Q1A3": "Modifying an existing cryptographic implementation",
+            "S7Q1A4": "Creating a new cryptographic implementation",
+            "S7Q3A1": "Uses TLS",
+            "S7Q3A2": "Uses another standard algorithm/protocol",
+            "S7Q3A3": "Uses a non-standard crypto algorithm/protocol",
+            "S7Q3A4": "Random number generation",
+            "S7Q4A1": "Uses or stores a Global Secret",
+            "S7Q9A1": "Key management in scope",
+            "S7Q9A2": "Certificate storage in scope",
+            "S7Q9A3": "Certificate generation in scope",
+            "S7Q9A4": "Using self-signed certificates in production",
+            "S7Q10A1": "Authenticates users, devices, or nodes directly",
+            "S7Q11A1": "Uses passwords",
+            "S7Q11A2": "Uses API tokens",
+            "S7Q11A6": "Other authentication method",
+            "S10Q1A1": "Creating a new model",
+            "S10Q1A2": "Modifying an existing model",
+            "S10Q1A3": "Using an existing model",
+            "S10Q1A4": "Creating tools or scripts that generate Models",
+            "S10Q2A1": "Using a dataset to train or fine-tune a Model",
+            "S10Q2A2": "Demonstrating an Intel product or service using a dataset",
+            "S10Q2A3": "Distributing a dataset to a 3rd Party",
+            "S10Q2A4": "Publishing a dataset on an external website",
+            "S10Q2A5": "Supplying a link to a dataset's URL on an external website",
+            "S10Q2A6": "Annotating/labeling a dataset with variables",
+            "S10Q3A1": "Dataset could contain humans or proxies for humans",
+            "S10Q3A2": "Model use or misuse could have human impacts",
+            "S10Q4A1": "Biometric data",
+            "S10Q4A2": "Credit card numbers &/or financial data",
+            "S10Q4A3": "Ethnicity or race",
+            "S10Q4A4": "Geolocation/Real-time physical location",
+            "S10Q4A5": "Government identifiers",
+            "S10Q4A6": "Medical or health data",
+            "S10Q4A7": "Vulnerable individuals",
+            "S10Q4A8": "Other higher-risk information",
+            "S10Q5A1": "Advertising or social media tracking identifiers",
+            "S10Q5A2": "Contact information",
+            "S10Q5A3": "Demographic data",
+            "S10Q5A4": "Email address",
+            "S10Q5A5": "Photos, video, or audio recordings",
+            "S10Q5A6": "Tracking of consumer device identifiers",
+            "S10Q5A7": "User behavior tracking/behavioral analytics",
+            "S10Q5A8": "User account information",
+            "S10Q6A1": "Project will be FIPS 140-3 Certified",
+            "S10Q6A2": "Project will be FIPS 140-3 Certifiable",
+            "S11Q1A1": "Maintenance or ongoing support",
+            "S11Q1A2": "New functions or features",
+            "S11Q1A3": "Architectural or design changes",
+            "S11Q1A4": "Changes to privacy mitigating controls",
+            "S11Q1A5": "Changes to implementation of SAFE ARs",
+            "S11Q1A6": "New contract or statement of work",
+            "S11Q2A1": "New usage model or market segment",
+            "S11Q2A2": "New or modified architecture",
+            "S11Q2A3": "Changes to design and/or data flows",
+            "S11Q2A4": "New/modified security objectives or adversaries",
+            "S11Q3A1": "Changes to certificate or key generation, storage, retrieval &/or recovery",
+            "S11Q3A2": "Changes to cryptographic algorithms, protocols, &/or modes of operation",
+            "S11Q4A1": "Changes to authentication or authorization",
+            "S11Q4A2": "Changes to AI models or datasets",
+            "S11Q4A4": "Network configuration changes",
+            "S11Q4A5": "Adding or replacing 3rd-party components",
+            "S11Q4A6": "Changes to release or distribution method",
+            "S11Q5A1": "Changes to tool flows and/or methodologies",
+            "S11Q5A2": "Changes to assets and/or privileged resources",
+            "S11Q5A3": "Changes to HW configuration settings or DFx/Debug capabilities",
+            "S11Q6A1": "No previous SAFE Review",
+            "S11Q6A2": "SAFE Review within the last year",
+            "S11Q6A3": "More than 1 year since last SAFE Review",
+            "S11Q6A4": "More than 2 years since last AI Assessment",
+            "S11Q6A5": "More than 3 years since last SAFE Review"
+        };
+        
+        // Task assignment rules CSV data (abbreviated)
+        const csvData = `Task Display ID,Task Title,Assignment Rule Display ID,Assignment Rule Name,Assignment Rule Version,Assignment Rule Assignment Logic
+SDL100,Perform Gap Analysis on SDL Plan,AR001-SDL100,Assignment Rule: AR001-SDL100,v1.0,"AnswerId == ""S0Q1A1"" || AnswerId == ""S0Q1A2"" || AnswerId == ""S0Q1A3"""
+SDL202,Complete SAFE Reviews,AR022-SDL202,Assignment Rule: AR022-SDL202,v1.0,"AnswerId == ""S0Q3A3"" || AnswerId == ""S0Q3A4"" || AnswerId == ""S0Q5A1"" || AnswerId == ""S0Q5A2"" ||AnswerId == ""S0Q6A1"" || AnswerId == ""S1Q1A1""|| AnswerId == ""S1Q1A2"" || AnswerId == ""S1Q1A3"" || AnswerId == ""S1Q2A1"" || AnswerId == ""S1Q2A2""||AnswerId == ""S1Q6A1"" || AnswerId == ""S4Q1A3"" || AnswerId == ""S4Q1A4"" || AnswerId == ""S4Q1A5"" || AnswerId == ""S4Q2A1"" || AnswerId == ""S6Q5A4""|| AnswerId == ""S7Q1A4""|| AnswerId == ""S7Q3A3"" || AnswerId == ""S10Q3A2"" || AnswerId == ""S10Q4A1"" || AnswerId == ""S10Q4A2""|| AnswerId == ""S10Q4A3""|| AnswerId == ""S10Q4A4"" || AnswerId == ""S10Q4A5"" || AnswerId == ""S10Q4A6""|| AnswerId == ""S10Q4A7"" || AnswerId == ""S10Q4A8"" || AnswerId == ""S1Q6A1"""
+SDL201,Customize Threat Model,AR011-SDL201,Assignment Rule: AR011-SDL201,v1.0,"AnswerId == ""S0Q2A1"" || AnswerId == ""S0Q2A2"" || AnswerId == ""S3Q1A1"" || AnswerId == ""S3Q1A2"" ||AnswerId == ""S1Q1A1"" || AnswerId == ""S1Q1A2""|| AnswerId == ""S1Q1A3"" || AnswerId == ""S1Q2A1"" || AnswerId == ""S1Q2A2"" ||AnswerId == ""S6Q2A1"" || AnswerId == ""S6Q2A2"" || AnswerId == ""S6Q2A3"" || AnswerId == ""S6Q2A4"" || AnswerId == ""S7Q1A4"" || AnswerId == ""S7Q1A4""|| AnswerId == ""S7Q9A1""|| AnswerId == ""S7Q10A1"" || AnswerId == ""S10Q3A1"" || AnswerId == ""S10Q3A2"" || AnswerId == ""S10Q4A1"" || AnswerId == ""S10Q4A2""|| AnswerId == ""S10Q4A3""|| AnswerId == ""S10Q4A4"" || AnswerId == ""S10Q4A5"" || AnswerId == ""S10Q4A6""|| AnswerId == ""S10Q4A7"" || AnswerId == ""S10Q4A8"" || AnswerId == ""S1Q6A1"" || (AnswerId == ""S3Q2A1"" && (AnswerId == ""S3Q1A1""|| AnswerId == ""S3Q1A2"")"
+SDL201-1,Architectural Analysis: Reset and Power Flows,AR012-SDL201-1,Assignment Rule: AR012-SDL201-1,v1.0,"AnswerId == ""S0Q2A1"" && (AnswerId == ""S4Q2A1"" || AnswerId == ""S4Q2A4"" || AnswerId == ""S4Q3A1"")"`;
+
+        let rulesData = [];
+        let currentTree = null;
+        
+        // Parse CSV
+        function parseFullCSV() {
+            const lines = csvData.trim().split('\n');
+            for (let i = 1; i < lines.length; i++) {
+                const values = parseCSVLine(lines[i]);
+                if (values.length >= 6) {
+                    rulesData.push({
+                        taskId: values[0],
+                        taskTitle: values[1],
+                        ruleId: values[2],
+                        ruleName: values[3],
+                        version: values[4],
+                        logic: values[5]
+                    });
+                }
+            }
+        }
+        
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            result.push(current.trim());
+            return result;
+        }
+        
+        // Parse logic expression into tree structure
+        function parseLogic(logic, taskId) {
+            logic = logic.replace(/^"(.*)"$/, '$1');
+            
+            const root = {
+                name: `${taskId}: Rule Logic`,
+                type: 'root',
+                taskId: taskId,
+                children: [],
+                _children: null
+            };
+            
+            const tree = parseExpression(logic);
+            root.children = [tree];
+            return root;
+        }
+        
+        function parseExpression(expr) {
+            expr = expr.trim();
+            
+            if (expr.startsWith('(') && expr.endsWith(')')) {
+                expr = expr.substring(1, expr.length - 1).trim();
+            }
+            
+            const orParts = splitByOperator(expr, '||');
+            if (orParts.length > 1) {
+                return {
+                    name: 'OR',
+                    type: 'or',
+                    children: orParts.map(part => parseExpression(part)),
+                    _children: null
+                };
+            }
+            
+            const andParts = splitByOperator(expr, '&&');
+            if (andParts.length > 1) {
+                return {
+                    name: 'AND',
+                    type: 'and',
+                    children: andParts.map(part => parseExpression(part)),
+                    _children: null
+                };
+            }
+            
+            const answerMatch = expr.match(/AnswerId\s*[!=]+\s*"([^"]+)"/);
+            if (answerMatch) {
+                const answerId = answerMatch[1];
+                const answerText = answerTextMap[answerId] || "Answer text not found";
+                const operator = expr.includes('!=') ? '!=' : '==';
+                return {
+                    name: answerId,
+                    type: 'answer',
+                    operator: operator,
+                    answerText: answerText,
+                    fullExpr: expr.trim(),
+                    children: null,
+                    _children: null
+                };
+            }
+            
+            return {
+                name: expr.substring(0, 50) + (expr.length > 50 ? '...' : ''),
+                type: 'expression',
+                fullExpr: expr,
+                children: null,
+                _children: null
+            };
+        }
+        
+        function splitByOperator(expr, operator) {
+            const parts = [];
+            let current = '';
+            let depth = 0;
+            let i = 0;
+            
+            while (i < expr.length) {
+                const char = expr[i];
+                
+                if (char === '(') {
+                    depth++;
+                    current += char;
+                } else if (char === ')') {
+                    depth--;
+                    current += char;
+                } else if (depth === 0 && expr.substr(i, operator.length) === operator) {
+                    if (current.trim()) {
+                        parts.push(current.trim());
+                    }
+                    current = '';
+                    i += operator.length - 1;
+                } else {
+                    current += char;
+                }
+                i++;
+            }
+            
+            if (current.trim()) {
+                parts.push(current.trim());
+            }
+            
+            return parts.length > 0 ? parts : [expr];
+        }
+        
+        // D3 Tree Visualization
+        const margin = {top: 20, right: 120, bottom: 20, left: 120};
+        const width = 1600 - margin.right - margin.left;
+        const height = 800 - margin.top - margin.bottom;
+        
+        let svg, g, tree, root, zoom;
+        
+        function initializeChart() {
+            d3.select("#chart").selectAll("*").remove();
+            
+            svg = d3.select("#chart")
+                .append("svg")
+                .attr("width", width + margin.right + margin.left)
+                .attr("height", height + margin.top + margin.bottom);
+            
+            g = svg.append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+            
+            zoom = d3.zoom()
+                .scaleExtent([0.1, 3])
+                .on("zoom", (event) => {
+                    g.attr("transform", event.transform);
+                });
+            
+            svg.call(zoom);
+            tree = d3.tree().size([height, width - 200]);
+        }
+        
+        function update(source) {
+            const treeData = tree(root);
+            const nodes = treeData.descendants();
+            const links = treeData.links();
+            
+            nodes.forEach(d => {
+                d.y = d.depth * 180;
+            });
+            
+            const node = g.selectAll('g.node')
+                .data(nodes, d => d.id || (d.id = ++i));
+            
+            const nodeEnter = node.enter().append('g')
+                .attr('class', d => `node ${d.data.type}-node`)
+                .attr("transform", d => `translate(${source.y0 || 0},${source.x0 || 0})`)
+                .on('click', click)
+                .on('mouseover', showTooltip)
+                .on('mouseout', hideTooltip);
+            
+            nodeEnter.append('circle')
+                .attr('r', 1e-6);
+            
+            nodeEnter.append('text')
+                .attr("dy", ".35em")
+                .attr("x", d => d.children || d._children ? -13 : 13)
+                .attr("text-anchor", d => d.children || d._children ? "end" : "start")
+                .text(d => d.data.name);
+            
+            const nodeUpdate = nodeEnter.merge(node);
+            
+            nodeUpdate.transition()
+                .duration(750)
+                .attr("transform", d => `translate(${d.y},${d.x})`);
+            
+            nodeUpdate.select('circle')
+                .attr('r', 10)
+                .style("fill", d => d._children ? "lightsteelblue" : "#fff");
+            
+            const nodeExit = node.exit().transition()
+                .duration(750)
+                .attr("transform", d => `translate(${source.y},${source.x})`)
+                .remove();
+            
+            nodeExit.select('circle').attr('r', 1e-6);
+            nodeExit.select('text').style('fill-opacity', 1e-6);
+            
+            const link = g.selectAll('path.link')
+                .data(links, d => d.target.id);
+            
+            const linkEnter = link.enter().insert('path', "g")
+                .attr("class", "link")
+                .attr('d', d => {
+                    const o = {x: source.x0 || 0, y: source.y0 || 0};
+                    return diagonal(o, o);
+                });
+            
+            const linkUpdate = linkEnter.merge(link);
+            
+            linkUpdate.transition()
+                .duration(750)
+                .attr('d', d => diagonal(d.source, d.target));
+            
+            link.exit().transition()
+                .duration(750)
+                .attr('d', d => {
+                    const o = {x: source.x, y: source.y};
+                    return diagonal(o, o);
+                })
+                .remove();
+            
+            nodes.forEach(d => {
+                d.x0 = d.x;
+                d.y0 = d.y;
+            });
+        }
+        
+        function diagonal(s, d) {
+            return `M ${s.y} ${s.x}
+                    C ${(s.y + d.y) / 2} ${s.x},
+                      ${(s.y + d.y) / 2} ${d.x},
+                      ${d.y} ${d.x}`;
+        }
+        
+        let i = 0;
+        
+        function click(event, d) {
+            if (d.children) {
+                d._children = d.children;
+                d.children = null;
+            } else if (d._children) {
+                d.children = d._children;
+                d._children = null;
+            }
+            update(d);
+        }
+        
+        function showTooltip(event, d) {
+            const tooltip = d3.select("#tooltip");
+            let content = '<div class="tooltip-title">' + d.data.type.toUpperCase() + '</div>';
+            content += '<div class="tooltip-content">';
+            content += `<strong>ID:</strong> ${d.data.name}<br>`;
+            
+            if (d.data.answerText) {
+                content += `<strong>Answer Text:</strong><br>${d.data.answerText}<br>`;
+            }
+            if (d.data.operator) {
+                content += `<strong>Operator:</strong> ${d.data.operator}<br>`;
+            }
+            if (d.data.fullExpr && d.data.type !== 'answer') {
+                content += `<strong>Expression:</strong> ${d.data.fullExpr}<br>`;
+            }
+            content += '</div>';
+            
+            tooltip.html(content)
+                .style("left", (event.pageX + 15) + "px")
+                .style("top", (event.pageY - 15) + "px")
+                .transition()
+                .duration(200)
+                .style("opacity", 0.95);
+        }
+        
+        function hideTooltip() {
+            d3.select("#tooltip")
+                .transition()
+                .duration(200)
+                .style("opacity", 0);
+        }
+        
+        function visualizeRule(ruleIndex) {
+            const rule = rulesData[ruleIndex];
+            if (!rule || !rule.logic) return;
+            
+            currentTree = parseLogic(rule.logic, rule.taskId);
+            initializeChart();
+            
+            root = d3.hierarchy(currentTree, d => d.children);
+            root.x0 = height / 2;
+            root.y0 = 0;
+            
+            if (root.children) {
+                root.children.forEach(collapse);
+            }
+            
+            update(root);
+            
+            document.getElementById('infoPanel').innerHTML = `
+                <strong>Rule Information:</strong><br>
+                <strong>Task ID:</strong> ${rule.taskId}<br>
+                <strong>Task Title:</strong> ${rule.taskTitle}<br>
+                <strong>Rule ID:</strong> ${rule.ruleId}<br>
+                <strong>Rule Name:</strong> ${rule.ruleName}<br>
+                <strong>Version:</strong> ${rule.version}<br>
+                <strong>Logic Expression:</strong> ${rule.logic}
+            `;
+        }
+        
+        function collapse(d) {
+            if (d.children) {
+                d._children = d.children;
+                d._children.forEach(collapse);
+                d.children = null;
+            }
+        }
+        
+        function expandAll() {
+            if (!root) return;
+            root.children = root._children;
+            expand(root);
+            update(root);
+        }
+        
+        function expand(d) {
+            if (d._children) {
+                d.children = d._children;
+                d._children = null;
+            }
+            if (d.children) {
+                d.children.forEach(expand);
+            }
+        }
+        
+        function collapseAll() {
+            if (!root) return;
+            if (root.children) {
+                root.children.forEach(collapse);
+            }
+            update(root);
+        }
+        
+        function resetZoom() {
+            svg.transition().duration(750).call(
+                zoom.transform,
+                d3.zoomIdentity.translate(margin.left, margin.top)
+            );
+        }
+        
+        // Initialize
+        parseFullCSV();
+        
+        const select = document.getElementById('ruleSelect');
+        rulesData.forEach((rule, index) => {
+            const option = document.createElement('option');
+            option.value = index;
+            option.text = `${rule.ruleId} - ${rule.taskTitle}`;
+            select.appendChild(option);
+        });
+        
+        select.addEventListener('change', (e) => {
+            visualizeRule(parseInt(e.target.value));
+        });
+        
+        if (rulesData.length > 0) {
+            visualizeRule(0);
+        }
+    </script>
+</body>
+</html>

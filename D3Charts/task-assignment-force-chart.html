@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Assignment Rules - Force Directed Graph</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        
+        .controls {
+            margin-bottom: 20px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .control-group {
+            margin-bottom: 15px;
+        }
+        
+        .control-group:last-child {
+            margin-bottom: 0;
+        }
+        
+        label {
+            display: inline-block;
+            margin-right: 10px;
+            font-weight: 600;
+            color: #444;
+            min-width: 120px;
+        }
+        
+        select, input, button {
+            padding: 10px 15px;
+            font-size: 14px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            margin-right: 10px;
+            background: white;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            cursor: pointer;
+            border: none;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        #graph {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #fafafa;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+        }
+        
+        .node {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .node:hover {
+            stroke-width: 3px !important;
+        }
+        
+        .node-task {
+            fill: #4CAF50;
+            stroke: #2E7D32;
+        }
+        
+        .node-rule {
+            fill: #2196F3;
+            stroke: #1565C0;
+        }
+        
+        .node-answer {
+            fill: #FF9800;
+            stroke: #E65100;
+        }
+        
+        .link {
+            stroke: #999;
+            stroke-opacity: 0.6;
+            stroke-width: 1.5px;
+        }
+        
+        .link-task-rule {
+            stroke: #4CAF50;
+        }
+        
+        .link-rule-answer {
+            stroke: #FF9800;
+        }
+        
+        text {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 11px;
+            pointer-events: none;
+            fill: #333;
+            font-weight: 600;
+        }
+        
+        .stats {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 8px;
+            border-left: 4px solid #2196F3;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+        
+        .stat-item {
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 5px;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #2196F3;
+        }
+        
+        .legend {
+            margin-top: 20px;
+            padding: 15px;
+            background: #fff3e0;
+            border-radius: 8px;
+            border-left: 4px solid #FF9800;
+        }
+        
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            margin-right: 25px;
+            margin-bottom: 10px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin-right: 8px;
+            border: 2px solid rgba(0,0,0,0.3);
+        }
+        
+        .tooltip {
+            position: absolute;
+            padding: 12px;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            border-radius: 6px;
+            pointer-events: none;
+            font-size: 13px;
+            max-width: 400px;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        
+        .tooltip-title {
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #FFD700;
+        }
+        
+        input[type="range"] {
+            width: 200px;
+            vertical-align: middle;
+        }
+        
+        .filter-section {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 Task Assignment Rules - Force Directed Graph</h1>
+        <div class="subtitle">Interactive visualization of task assignments, rules, and answer dependencies</div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label>Data Source:</label>
+                <input type="file" id="fileInput" accept=".xlsx,.csv" />
+                <button onclick="loadDefaultData()">Load Default Data</button>
+            </div>
+            
+            <div class="control-group filter-section">
+                <div>
+                    <label>Filter by Task:</label>
+                    <select id="taskFilter" onchange="applyFilters()">
+                        <option value="">All Tasks</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label>Node Size:</label>
+                    <input type="range" id="nodeSize" min="3" max="15" value="8" step="1" onchange="updateNodeSize(this.value)">
+                    <span id="nodeSizeValue">8</span>
+                </div>
+            </div>
+            
+            <div class="control-group filter-section">
+                <button onclick="resetSimulation()">🔄 Reset Layout</button>
+                <button onclick="centerGraph()">🎯 Center View</button>
+                <button onclick="toggleLabels()">🏷️ Toggle Labels</button>
+                <button onclick="exportData()">💾 Export Data</button>
+            </div>
+        </div>
+        
+        <svg id="graph" width="1750" height="900"></svg>
+        
+        <div class="legend">
+            <strong>Legend:</strong>
+            <div style="margin-top: 10px;">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #4CAF50; border-color: #2E7D32;"></div>
+                    <span>Tasks (with Assignment Rules)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #FF9800; border-color: #E65100;"></div>
+                    <span>Answer IDs</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="stats">
+            <strong>Statistics:</strong>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-label">Total Tasks</div>
+                    <div class="stat-value" id="statTasks">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Rules (in Tasks)</div>
+                    <div class="stat-value" id="statRules">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Unique Answers</div>
+                    <div class="stat-value" id="statAnswers">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Task→Answer Links</div>
+                    <div class="stat-value" id="statLinks">0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Global variables
+        let allData = { nodes: [], links: [] };
+        let filteredData = { nodes: [], links: [] };
+        let simulation;
+        let svg, g, link, node, text;
+        let showLabels = true;
+        let zoom;
+        
+        // Initialize SVG
+        function initSVG() {
+            svg = d3.select("#graph");
+            const width = +svg.attr("width");
+            const height = +svg.attr("height");
+            
+            // Clear any existing content
+            svg.selectAll("*").remove();
+            
+            // Create zoom behavior
+            zoom = d3.zoom()
+                .scaleExtent([0.1, 4])
+                .on("zoom", (event) => {
+                    g.attr("transform", event.transform);
+                });
+            
+            svg.call(zoom);
+            
+            // Create main group
+            g = svg.append("g");
+            
+            // Create arrow markers for links
+            svg.append("defs").selectAll("marker")
+                .data(["task-answer"])
+                .join("marker")
+                .attr("id", d => `arrow-${d}`)
+                .attr("viewBox", "0 -5 10 10")
+                .attr("refX", 20)
+                .attr("refY", 0)
+                .attr("markerWidth", 6)
+                .attr("markerHeight", 6)
+                .attr("orient", "auto")
+                .append("path")
+                .attr("fill", "#4CAF50")
+                .attr("d", "M0,-5L10,0L0,5");
+        }
+        
+        // Parse CSV data
+        function parseCSV(csvText) {
+            const lines = csvText.trim().split('\n');
+            const headers = parseCSVLine(lines[0]);
+            const data = [];
+            
+            for (let i = 1; i < lines.length; i++) {
+                const values = parseCSVLine(lines[i]);
+                if (values.length >= 6) {
+                    data.push({
+                        taskId: values[0],
+                        taskTitle: values[1],
+                        ruleId: values[2],
+                        ruleName: values[3],
+                        version: values[4],
+                        logic: values[5]
+                    });
+                }
+            }
+            return data;
+        }
+        
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                
+                if (char === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            result.push(current.trim());
+            return result;
+        }
+        
+        // Extract answer IDs from logic expression
+        function extractAnswerIds(logic) {
+            const answerIds = new Set();
+            const regex = /AnswerId\s*==\s*"([^"]+)"/g;
+            let match;
+            
+            while ((match = regex.exec(logic)) !== null) {
+                answerIds.add(match[1]);
+            }
+            
+            return Array.from(answerIds);
+        }
+        
+        // Convert data to graph format
+        function dataToGraph(data) {
+            const nodes = [];
+            const links = [];
+            const nodeMap = new Map();
+            
+            // Create task nodes with embedded rule information
+            const tasks = new Map();
+            data.forEach(row => {
+                if (!tasks.has(row.taskId)) {
+                    tasks.set(row.taskId, {
+                        id: row.taskId,
+                        label: row.taskId,
+                        title: row.taskTitle,
+                        type: 'task',
+                        group: 1,
+                        rules: []
+                    });
+                }
+                // Add rule info to task
+                tasks.get(row.taskId).rules.push({
+                    ruleId: row.ruleId,
+                    ruleName: row.ruleName,
+                    version: row.version,
+                    logic: row.logic
+                });
+            });
+            
+            tasks.forEach(task => {
+                nodes.push(task);
+                nodeMap.set(task.id, nodes.length - 1);
+            });
+            
+            // Create answer nodes and link directly to tasks
+            data.forEach(row => {
+                const taskIndex = nodeMap.get(row.taskId);
+                
+                // Extract and create answer nodes
+                const answerIds = extractAnswerIds(row.logic);
+                answerIds.forEach(answerId => {
+                    let answerIndex = nodeMap.get(answerId);
+                    
+                    if (answerIndex === undefined) {
+                        const answerNode = {
+                            id: answerId,
+                            label: answerId,
+                            type: 'answer',
+                            group: 2
+                        };
+                        nodes.push(answerNode);
+                        answerIndex = nodes.length - 1;
+                        nodeMap.set(answerId, answerIndex);
+                    }
+                    
+                    // Check if link already exists
+                    const linkExists = links.some(link => 
+                        (link.source === taskIndex || link.source.index === taskIndex) && 
+                        (link.target === answerIndex || link.target.index === answerIndex)
+                    );
+                    
+                    if (!linkExists) {
+                        // Link task directly to answer
+                        links.push({
+                            source: taskIndex,
+                            target: answerIndex,
+                            type: 'task-answer'
+                        });
+                    }
+                });
+            });
+            
+            return { nodes, links };
+        }
+        
+        // Create force simulation
+        function createSimulation(data) {
+            const width = +svg.attr("width");
+            const height = +svg.attr("height");
+            
+            simulation = d3.forceSimulation(data.nodes)
+                .force("link", d3.forceLink(data.links)
+                    .id((d, i) => i)
+                    .distance(100))
+                .force("charge", d3.forceManyBody()
+                    .strength(d => d.type === 'task' ? -400 : -200))
+                .force("center", d3.forceCenter(width / 2, height / 2))
+                .force("collision", d3.forceCollide().radius(35))
+                .force("x", d3.forceX(width / 2).strength(0.05))
+                .force("y", d3.forceY(height / 2).strength(0.05));
+            
+            return simulation;
+        }
+        
+        // Render graph
+        function renderGraph(data) {
+            // Clear existing elements
+            g.selectAll("*").remove();
+            
+            // Create links
+            link = g.append("g")
+                .selectAll("line")
+                .data(data.links)
+                .join("line")
+                .attr("class", d => `link link-${d.type}`)
+                .attr("marker-end", d => `url(#arrow-${d.type})`);
+            
+            // Create nodes
+            node = g.append("g")
+                .selectAll("circle")
+                .data(data.nodes)
+                .join("circle")
+                .attr("class", d => `node node-${d.type}`)
+                .attr("r", +document.getElementById("nodeSize").value)
+                .call(drag(simulation))
+                .on("mouseover", handleMouseOver)
+                .on("mouseout", handleMouseOut)
+                .on("click", handleClick);
+            
+            // Create labels
+            text = g.append("g")
+                .selectAll("text")
+                .data(data.nodes)
+                .join("text")
+                .text(d => d.label)
+                .attr("dx", 12)
+                .attr("dy", 4)
+                .style("display", showLabels ? "block" : "none");
+            
+            // Update simulation
+            simulation.nodes(data.nodes);
+            simulation.force("link").links(data.links);
+            simulation.alpha(1).restart();
+            
+            simulation.on("tick", () => {
+                link
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+                
+                node
+                    .attr("cx", d => d.x)
+                    .attr("cy", d => d.y);
+                
+                text
+                    .attr("x", d => d.x)
+                    .attr("y", d => d.y);
+            });
+        }
+        
+        // Drag behavior
+        function drag(simulation) {
+            function dragstarted(event) {
+                if (!event.active) simulation.alphaTarget(0.3).restart();
+                event.subject.fx = event.subject.x;
+                event.subject.fy = event.subject.y;
+            }
+            
+            function dragged(event) {
+                event.subject.fx = event.x;
+                event.subject.fy = event.y;
+            }
+            
+            function dragended(event) {
+                if (!event.active) simulation.alphaTarget(0);
+                event.subject.fx = null;
+                event.subject.fy = null;
+            }
+            
+            return d3.drag()
+                .on("start", dragstarted)
+                .on("drag", dragged)
+                .on("end", dragended);
+        }
+        
+        // Tooltip
+        const tooltip = d3.select("body").append("div")
+            .attr("class", "tooltip")
+            .style("opacity", 0)
+            .style("display", "none");
+        
+        function handleMouseOver(event, d) {
+            d3.select(this).attr("r", +document.getElementById("nodeSize").value * 1.5);
+            
+            let html = `<div class="tooltip-title">${d.label}</div>`;
+            
+            if (d.type === 'task') {
+                html += `<div>Type: Task</div>`;
+                html += `<div>Title: ${d.title}</div>`;
+                if (d.rules && d.rules.length > 0) {
+                    html += `<div style="margin-top:8px; border-top:1px solid #555; padding-top:5px;">`;
+                    html += `<div style="color:#FFD700; font-weight:bold;">${d.rules.length} Assignment Rule${d.rules.length > 1 ? 's' : ''}:</div>`;
+                    d.rules.forEach((rule, idx) => {
+                        if (idx < 3) {
+                            html += `<div style="margin-top:3px; font-size:10px; color:#ccc;">• ${rule.ruleId}</div>`;
+                        }
+                    });
+                    if (d.rules.length > 3) {
+                        html += `<div style="font-size:10px; color:#999;">... and ${d.rules.length - 3} more</div>`;
+                    }
+                    html += `</div>`;
+                }
+            } else if (d.type === 'answer') {
+                html += `<div>Type: Answer ID</div>`;
+            }
+            
+            tooltip.html(html)
+                .style("left", (event.pageX + 10) + "px")
+                .style("top", (event.pageY - 10) + "px")
+                .style("display", "block")
+                .transition()
+                .duration(200)
+                .style("opacity", 1);
+        }
+        
+        function handleMouseOut(event, d) {
+            d3.select(this).attr("r", +document.getElementById("nodeSize").value);
+            
+            tooltip.transition()
+                .duration(200)
+                .style("opacity", 0)
+                .on("end", function() {
+                    d3.select(this).style("display", "none");
+                });
+        }
+        
+        function handleClick(event, d) {
+            console.log("Clicked node:", d);
+            if (d.type === 'task' && d.rules && d.rules.length > 0) {
+                let message = `Task: ${d.label}\nTitle: ${d.title}\n\n`;
+                message += `Assignment Rules (${d.rules.length}):\n`;
+                message += "=".repeat(50) + "\n";
+                d.rules.forEach((rule, idx) => {
+                    message += `\n${idx + 1}. ${rule.ruleId}\n`;
+                    message += `   Name: ${rule.ruleName}\n`;
+                    message += `   Version: ${rule.version}\n`;
+                    message += `   Logic: ${rule.logic}\n`;
+                });
+                alert(message);
+            }
+        }
+        
+        // Update statistics
+        function updateStats(data) {
+            const tasks = data.nodes.filter(n => n.type === 'task').length;
+            const answers = data.nodes.filter(n => n.type === 'answer').length;
+            
+            // Count total rules embedded in tasks
+            let totalRules = 0;
+            data.nodes.filter(n => n.type === 'task').forEach(task => {
+                if (task.rules) totalRules += task.rules.length;
+            });
+            
+            document.getElementById("statTasks").textContent = tasks;
+            document.getElementById("statRules").textContent = totalRules;
+            document.getElementById("statAnswers").textContent = answers;
+            document.getElementById("statLinks").textContent = data.links.length;
+        }
+        
+        // Populate task filter
+        function populateTaskFilter(data) {
+            const taskFilter = document.getElementById("taskFilter");
+            taskFilter.innerHTML = '<option value="">All Tasks</option>';
+            
+            const tasks = [...new Set(data.nodes.filter(n => n.type === 'task').map(n => n.id))];
+            tasks.sort();
+            
+            tasks.forEach(taskId => {
+                const option = document.createElement("option");
+                option.value = taskId;
+                option.textContent = taskId;
+                taskFilter.appendChild(option);
+            });
+        }
+        
+        // Apply filters
+        function applyFilters() {
+            const taskId = document.getElementById("taskFilter").value;
+            
+            if (!taskId) {
+                // Create deep copy of nodes and new link array
+                filteredData.nodes = allData.nodes.map(n => ({...n}));
+                filteredData.links = allData.links.map(l => ({
+                    source: typeof l.source === 'object' ? l.source.index : l.source,
+                    target: typeof l.target === 'object' ? l.target.index : l.target,
+                    type: l.type
+                }));
+            } else {
+                const connectedNodeIds = new Set();
+                connectedNodeIds.add(taskId);
+                
+                // Find all answers connected to this task
+                allData.links.forEach(link => {
+                    let sourceNode, targetNode;
+                    
+                    if (typeof link.source === 'object') {
+                        sourceNode = link.source;
+                        targetNode = link.target;
+                    } else {
+                        sourceNode = allData.nodes[link.source];
+                        targetNode = allData.nodes[link.target];
+                    }
+                    
+                    if (sourceNode.id === taskId && link.type === 'task-answer') {
+                        connectedNodeIds.add(targetNode.id);
+                    }
+                });
+                
+                filteredData.nodes = allData.nodes.filter(n => connectedNodeIds.has(n.id)).map(n => ({...n}));
+                
+                const nodeIndexMap = new Map();
+                filteredData.nodes.forEach((n, i) => nodeIndexMap.set(n.id, i));
+                
+                filteredData.links = allData.links.filter(link => {
+                    let sourceNode, targetNode;
+                    
+                    if (typeof link.source === 'object') {
+                        sourceNode = link.source;
+                        targetNode = link.target;
+                    } else {
+                        sourceNode = allData.nodes[link.source];
+                        targetNode = allData.nodes[link.target];
+                    }
+                    
+                    return connectedNodeIds.has(sourceNode.id) && connectedNodeIds.has(targetNode.id);
+                }).map(link => {
+                    let sourceNode, targetNode;
+                    
+                    if (typeof link.source === 'object') {
+                        sourceNode = link.source;
+                        targetNode = link.target;
+                    } else {
+                        sourceNode = allData.nodes[link.source];
+                        targetNode = allData.nodes[link.target];
+                    }
+                    
+                    return {
+                        source: nodeIndexMap.get(sourceNode.id),
+                        target: nodeIndexMap.get(targetNode.id),
+                        type: link.type
+                    };
+                });
+            }
+            
+            simulation = createSimulation(filteredData);
+            renderGraph(filteredData);
+            updateStats(filteredData);
+        }
+        
+        // Control functions
+        function resetSimulation() {
+            simulation.alpha(1).restart();
+        }
+        
+        function centerGraph() {
+            const width = +svg.attr("width");
+            const height = +svg.attr("height");
+            svg.transition().duration(750).call(
+                zoom.transform,
+                d3.zoomIdentity.translate(width / 2, height / 2).scale(1)
+            );
+        }
+        
+        function toggleLabels() {
+            showLabels = !showLabels;
+            text.style("display", showLabels ? "block" : "none");
+        }
+        
+        function updateNodeSize(value) {
+            document.getElementById("nodeSizeValue").textContent = value;
+            node.attr("r", value);
+        }
+        
+        function exportData() {
+            const dataStr = JSON.stringify(allData, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'task-assignment-graph-data.json';
+            link.click();
+        }
+        
+        // Load data from file
+        document.getElementById("fileInput").addEventListener("change", function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            
+            if (file.name.endsWith('.csv')) {
+                reader.onload = function(e) {
+                    const csvText = e.target.result;
+                    const parsedData = parseCSV(csvText);
+                    allData = dataToGraph(parsedData);
+                    filteredData = { ...allData };
+                    
+                    simulation = createSimulation(filteredData);
+                    renderGraph(filteredData);
+                    updateStats(filteredData);
+                    populateTaskFilter(allData);
+                };
+                reader.readAsText(file);
+            } else if (file.name.endsWith('.xlsx')) {
+                reader.onload = function(e) {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const csvText = XLSX.utils.sheet_to_csv(firstSheet);
+                    
+                    const parsedData = parseCSV(csvText);
+                    allData = dataToGraph(parsedData);
+                    filteredData = { ...allData };
+                    
+                    simulation = createSimulation(filteredData);
+                    renderGraph(filteredData);
+                    updateStats(filteredData);
+                    populateTaskFilter(allData);
+                };
+                reader.readAsArrayBuffer(file);
+            }
+        });
+        
+        // Load default data
+        async function loadDefaultData() {
+            try {
+                const response = await fetch('task-assignment-6-tasks/task-assignment/input-files/TaskAssignmentRuleContent_9-16-25.csv');
+                const csvText = await response.text();
+                const parsedData = parseCSV(csvText);
+                allData = dataToGraph(parsedData);
+                filteredData = { ...allData };
+                
+                simulation = createSimulation(filteredData);
+                renderGraph(filteredData);
+                updateStats(filteredData);
+                populateTaskFilter(allData);
+            } catch (error) {
+                console.error("Error loading default data:", error);
+                alert("Could not load default data. Please upload a file manually.");
+            }
+        }
+        
+        // Initialize
+        initSVG();
+        loadDefaultData();
+    </script>
+</body>
+</html>

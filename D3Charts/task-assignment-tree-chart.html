@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Assignment Rules - Tree Chart</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        
+        .file-drop-zone {
+            border: 3px dashed #667eea;
+            border-radius: 8px;
+            padding: 40px;
+            text-align: center;
+            background: #f8f9ff;
+            margin-bottom: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .file-drop-zone:hover {
+            background: #eef0ff;
+            border-color: #764ba2;
+        }
+        
+        .file-drop-zone.dragover {
+            background: #e0e7ff;
+            border-color: #4f46e5;
+        }
+        
+        .controls {
+            margin-bottom: 20px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .control-group {
+            margin-bottom: 15px;
+        }
+        
+        .control-group:last-child {
+            margin-bottom: 0;
+        }
+        
+        label {
+            display: inline-block;
+            margin-right: 10px;
+            font-weight: 600;
+            color: #444;
+            min-width: 140px;
+        }
+        
+        select, input, button {
+            padding: 10px 15px;
+            font-size: 14px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            margin-right: 10px;
+            background: white;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            cursor: pointer;
+            border: none;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        #graph {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #fafafa;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+            overflow: auto;
+        }
+        
+        .node circle {
+            fill: #fff;
+            stroke-width: 3px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .node circle:hover {
+            stroke-width: 5px;
+            filter: brightness(1.1);
+        }
+        
+        .node.task circle {
+            fill: #4CAF50;
+            stroke: #2E7D32;
+        }
+        
+        .node.rule circle {
+            fill: #2196F3;
+            stroke: #1565C0;
+        }
+        
+        .node.answer circle {
+            fill: #FF9800;
+            stroke: #E65100;
+        }
+        
+        .link {
+            fill: none;
+            stroke: #999;
+            stroke-opacity: 0.6;
+            stroke-width: 2px;
+        }
+        
+        .link.task-rule {
+            stroke: #4CAF50;
+        }
+        
+        .link.rule-answer {
+            stroke: #2196F3;
+        }
+        
+        .node text {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 13px;
+            font-weight: 600;
+            fill: #333;
+            pointer-events: none;
+        }
+        
+        .stats {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 8px;
+            border-left: 4px solid #2196F3;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+        
+        .stat-item {
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 5px;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #2196F3;
+        }
+        
+        .legend {
+            margin-top: 20px;
+            padding: 15px;
+            background: #fff3e0;
+            border-radius: 8px;
+            border-left: 4px solid #FF9800;
+        }
+        
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            margin-right: 25px;
+            margin-bottom: 10px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin-right: 8px;
+            border: 2px solid rgba(0,0,0,0.3);
+        }
+        
+        .tooltip {
+            position: absolute;
+            padding: 12px;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            border-radius: 6px;
+            pointer-events: none;
+            font-size: 13px;
+            max-width: 400px;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        
+        .tooltip-title {
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #FFD700;
+        }
+        
+        .info-message {
+            padding: 15px;
+            background: #fff9c4;
+            border-left: 4px solid #fbc02d;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+        
+        .error-message {
+            padding: 15px;
+            background: #ffebee;
+            border-left: 4px solid #f44336;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            color: #c62828;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        input[type="range"] {
+            width: 150px;
+            vertical-align: middle;
+        }
+        
+        .filter-section {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌳 Task Assignment Rules - Tree Chart</h1>
+        <div class="subtitle">Hierarchical tree visualization of task assignments and dependencies</div>
+        
+        <div id="fileDropZone" class="file-drop-zone">
+            <h3>📁 Drop your XLSX or CSV file here</h3>
+            <p>or click to browse</p>
+            <input type="file" id="fileInput" accept=".xlsx,.csv" style="display:none" />
+            <div style="margin-top: 15px; font-size: 13px; color: #666;">
+                Looking for: TaskAssignmentRuleContent_9-16-25 1.xlsx
+            </div>
+        </div>
+        
+        <div id="messageArea"></div>
+        
+        <div class="controls" id="controls" style="display:none;">
+            <div class="control-group filter-section">
+                <div>
+                    <label>Filter by Task:</label>
+                    <select id="taskFilter" onchange="filterByTask()">
+                        <option value="">All Tasks</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label>Tree Layout:</label>
+                    <select id="layoutType" onchange="changeLayout()">
+                        <option value="horizontal">Horizontal</option>
+                        <option value="vertical">Vertical</option>
+                        <option value="radial">Radial</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="control-group filter-section">
+                <div>
+                    <label>Node Spacing:</label>
+                    <input type="range" id="nodeSpacing" min="200" max="600" value="450" step="10" onchange="updateSpacing(this.value)">
+                    <span id="nodeSpacingValue">450</span>
+                </div>
+            </div>
+            
+            <div class="control-group filter-section">
+                <button onclick="expandAll()">➕ Expand All</button>
+                <button onclick="collapseAll()">➖ Collapse All</button>
+                <button onclick="centerView()">🎯 Center View</button>
+                <button onclick="exportData()">💾 Export Data</button>
+            </div>
+        </div>
+        
+        <svg id="graph" width="1750" height="900" style="display:none;"></svg>
+        
+        <div class="legend" id="legend" style="display:none;">
+            <strong>Legend:</strong>
+            <div style="margin-top: 10px;">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #4CAF50; border-color: #2E7D32;"></div>
+                    <span>Tasks</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #2196F3; border-color: #1565C0;"></div>
+                    <span>Assignment Rules</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #FF9800; border-color: #E65100;"></div>
+                    <span>Answer IDs</span>
+                </div>
+            </div>
+            <div style="margin-top: 10px; font-size: 12px; color: #666;">
+                💡 Click on nodes to expand/collapse branches
+            </div>
+        </div>
+        
+        <div class="stats" id="stats" style="display:none;">
+            <strong>Statistics:</strong>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-label">Total Tasks</div>
+                    <div class="stat-value" id="statTasks">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Total Rules</div>
+                    <div class="stat-value" id="statRules">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Unique Answers</div>
+                    <div class="stat-value" id="statAnswers">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Total Nodes</div>
+                    <div class="stat-value" id="statNodes">0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Global variables
+        let rawData = [];
+        let treeData = null;
+        let root = null;
+        let svg, g, tree, link, node;
+        let currentLayout = 'horizontal';
+        let nodeSpacing = 450;
+        let currentFilter = '';
+        
+        const width = 1750;
+        const height = 900;
+        const margin = {top: 20, right: 120, bottom: 20, left: 120};
+        
+        // Initialize SVG
+        function initSVG() {
+            svg = d3.select("#graph");
+            
+            // Clear existing content
+            svg.selectAll("*").remove();
+            
+            // Create zoom behavior
+            const zoom = d3.zoom()
+                .scaleExtent([0.1, 3])
+                .on("zoom", (event) => {
+                    g.attr("transform", event.transform);
+                });
+            
+            svg.call(zoom);
+            
+            // Create main group
+            g = svg.append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+        }
+        
+        // Parse CSV data
+        function parseCSV(csvText) {
+            const lines = csvText.trim().split('\n');
+            const data = [];
+            
+            for (let i = 1; i < lines.length; i++) {
+                if (!lines[i].trim()) continue;
+                const values = parseCSVLine(lines[i]);
+                if (values.length >= 6) {
+                    data.push({
+                        taskId: values[0],
+                        taskTitle: values[1],
+                        ruleId: values[2],
+                        ruleName: values[3],
+                        version: values[4],
+                        logic: values[5]
+                    });
+                }
+            }
+            return data;
+        }
+        
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                
+                if (char === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            result.push(current.trim());
+            return result;
+        }
+        
+        // Extract answer IDs from logic expression
+        function extractAnswerIds(logic) {
+            const answerIds = new Set();
+            const regex = /AnswerId\s*==\s*"([^"]+)"/g;
+            let match;
+            
+            while ((match = regex.exec(logic)) !== null) {
+                answerIds.add(match[1]);
+            }
+            
+            return Array.from(answerIds);
+        }
+        
+        // Convert data to tree format
+        function dataToTree(data, filterTaskId = null) {
+            const root = {
+                name: "All Tasks",
+                type: "root",
+                children: []
+            };
+            
+            const tasksMap = new Map();
+            
+            // Group by tasks
+            data.forEach(row => {
+                if (filterTaskId && row.taskId !== filterTaskId) return;
+                
+                if (!tasksMap.has(row.taskId)) {
+                    tasksMap.set(row.taskId, {
+                        name: row.taskId,
+                        fullName: row.taskTitle,
+                        type: "task",
+                        children: []
+                    });
+                }
+                
+                const task = tasksMap.get(row.taskId);
+                
+                // Add rule as child of task
+                const ruleNode = {
+                    name: row.ruleId,
+                    fullName: row.ruleName,
+                    version: row.version,
+                    logic: row.logic,
+                    type: "rule",
+                    children: []
+                };
+                
+                // Extract answers and add as children of rule
+                const answerIds = extractAnswerIds(row.logic);
+                answerIds.forEach(answerId => {
+                    ruleNode.children.push({
+                        name: answerId,
+                        type: "answer"
+                    });
+                });
+                
+                task.children.push(ruleNode);
+            });
+            
+            // Add tasks to root
+            tasksMap.forEach(task => {
+                root.children.push(task);
+            });
+            
+            return root;
+        }
+        
+        // Update tree layout based on selected type
+        function updateTreeLayout() {
+            const w = width - margin.left - margin.right;
+            const h = height - margin.top - margin.bottom;
+            
+            if (currentLayout === 'horizontal') {
+                tree = d3.tree()
+                    .size([h, w])
+                    .separation((a, b) => (a.parent == b.parent ? 4 : 6));
+            } else if (currentLayout === 'vertical') {
+                tree = d3.tree()
+                    .size([w, h])
+                    .separation((a, b) => (a.parent == b.parent ? 4 : 6));
+            } else if (currentLayout === 'radial') {
+                tree = d3.tree()
+                    .size([2 * Math.PI, Math.min(w, h) / 2])
+                    .separation((a, b) => (a.parent == b.parent ? 4 : 7) / a.depth);
+            }
+        }
+        
+        // Render tree
+        function renderTree() {
+            // Clear existing
+            g.selectAll("*").remove();
+            
+            updateTreeLayout();
+            
+            // Create hierarchy and tree layout
+            root = d3.hierarchy(treeData);
+            root.x0 = height / 2;
+            root.y0 = 0;
+            
+            // Collapse all children initially except first level
+            root.children.forEach(collapse);
+            
+            update(root);
+        }
+        
+        // Collapse node
+        function collapse(d) {
+            if (d.children) {
+                d._children = d.children;
+                d._children.forEach(collapse);
+                d.children = null;
+            }
+        }
+        
+        // Expand node
+        function expand(d) {
+            if (d._children) {
+                d.children = d._children;
+                d._children = null;
+            }
+        }
+        
+        // Update tree visualization
+        function update(source) {
+            const treeLayout = tree(root);
+            const nodes = treeLayout.descendants();
+            const links = treeLayout.links();
+            
+            // Adjust node positions based on layout
+            nodes.forEach(d => {
+                if (currentLayout === 'horizontal') {
+                    d.y = d.depth * nodeSpacing;
+                } else if (currentLayout === 'vertical') {
+                    const temp = d.x;
+                    d.x = d.y;
+                    d.y = temp;
+                    d.y = d.depth * nodeSpacing;
+                } else if (currentLayout === 'radial') {
+                    // Radial layout uses angle and radius
+                    d.radialX = d.x;
+                    d.radialY = d.y;
+                    d.x = d.y * Math.cos(d.radialX - Math.PI / 2);
+                    d.y = d.y * Math.sin(d.radialX - Math.PI / 2);
+                }
+            });
+            
+            // Center radial layout
+            if (currentLayout === 'radial') {
+                g.attr("transform", `translate(${width/2},${height/2})`);
+            } else {
+                g.attr("transform", `translate(${margin.left},${margin.top})`);
+            }
+            
+            // Links
+            const linkSelection = g.selectAll(".link")
+                .data(links, d => d.target.id || (d.target.id = ++i));
+            
+            const linkEnter = linkSelection.enter()
+                .insert("path", "g")
+                .attr("class", d => {
+                    let linkType = "link";
+                    if (d.target.data.type === "rule") linkType += " task-rule";
+                    else if (d.target.data.type === "answer") linkType += " rule-answer";
+                    return linkType;
+                })
+                .attr("d", d => {
+                    const o = {x: source.x0, y: source.y0};
+                    return diagonal(o, o);
+                });
+            
+            linkSelection.merge(linkEnter)
+                .transition()
+                .duration(500)
+                .attr("d", d => diagonal(d.source, d.target));
+            
+            linkSelection.exit()
+                .transition()
+                .duration(500)
+                .attr("d", d => {
+                    const o = {x: source.x, y: source.y};
+                    return diagonal(o, o);
+                })
+                .remove();
+            
+            // Nodes
+            const nodeSelection = g.selectAll(".node")
+                .data(nodes, d => d.id || (d.id = ++i));
+            
+            const nodeEnter = nodeSelection.enter()
+                .append("g")
+                .attr("class", d => `node ${d.data.type}`)
+                .attr("transform", d => `translate(${source.y0},${source.x0})`)
+                .on("click", (event, d) => {
+                    if (d.children) {
+                        d._children = d.children;
+                        d.children = null;
+                    } else if (d._children) {
+                        d.children = d._children;
+                        d._children = null;
+                    }
+                    update(d);
+                })
+                .on("mouseover", handleMouseOver)
+                .on("mouseout", handleMouseOut);
+            
+            nodeEnter.append("circle")
+                .attr("r", d => {
+                    if (d.data.type === "task") return 10;
+                    if (d.data.type === "rule") return 7;
+                    return 5;
+                });
+            
+            nodeEnter.append("text")
+                .attr("dy", ".35em")
+                .attr("x", d => d.children || d._children ? -15 : 15)
+                .attr("text-anchor", d => d.children || d._children ? "end" : "start")
+                .text(d => d.data.name);
+            
+            const nodeUpdate = nodeEnter.merge(nodeSelection);
+            
+            nodeUpdate.transition()
+                .duration(500)
+                .attr("transform", d => {
+                    if (currentLayout === 'radial') {
+                        return `translate(${d.x},${d.y})`;
+                    } else if (currentLayout === 'horizontal') {
+                        return `translate(${d.y},${d.x})`;
+                    } else {
+                        return `translate(${d.x},${d.y})`;
+                    }
+                });
+            
+            nodeUpdate.select("circle")
+                .attr("r", d => {
+                    if (d.data.type === "task") return 10;
+                    if (d.data.type === "rule") return 7;
+                    return 5;
+                });
+            
+            nodeSelection.exit()
+                .transition()
+                .duration(500)
+                .attr("transform", d => `translate(${source.y},${source.x})`)
+                .remove();
+            
+            // Store old positions for transition
+            nodes.forEach(d => {
+                d.x0 = d.x;
+                d.y0 = d.y;
+            });
+        }
+        
+        let i = 0;
+        
+        // Diagonal path for links
+        function diagonal(s, d) {
+            if (currentLayout === 'horizontal') {
+                return `M ${s.y} ${s.x}
+                        C ${(s.y + d.y) / 2} ${s.x},
+                          ${(s.y + d.y) / 2} ${d.x},
+                          ${d.y} ${d.x}`;
+            } else if (currentLayout === 'vertical') {
+                return `M ${s.x} ${s.y}
+                        C ${s.x} ${(s.y + d.y) / 2},
+                          ${d.x} ${(s.y + d.y) / 2},
+                          ${d.x} ${d.y}`;
+            } else {
+                return `M ${s.x} ${s.y}
+                        C ${(s.x + d.x) / 2} ${(s.y + d.y) / 2},
+                          ${(s.x + d.x) / 2} ${(s.y + d.y) / 2},
+                          ${d.x} ${d.y}`;
+            }
+        }
+        
+        // Tooltip
+        const tooltip = d3.select("body").append("div")
+            .attr("class", "tooltip")
+            .style("opacity", 0)
+            .style("display", "none");
+        
+        function handleMouseOver(event, d) {
+            let html = `<div class="tooltip-title">${d.data.name}</div>`;
+            
+            if (d.data.type === 'task') {
+                html += `<div>Type: Task</div>`;
+                html += `<div>Title: ${d.data.fullName}</div>`;
+                html += `<div>Rules: ${d.children ? d.children.length : (d._children ? d._children.length : 0)}</div>`;
+            } else if (d.data.type === 'rule') {
+                html += `<div>Type: Assignment Rule</div>`;
+                html += `<div>Name: ${d.data.fullName}</div>`;
+                html += `<div>Version: ${d.data.version}</div>`;
+                html += `<div style="margin-top:5px; font-size:11px; color:#ccc;">Logic: ${d.data.logic.substring(0, 100)}...</div>`;
+            } else if (d.data.type === 'answer') {
+                html += `<div>Type: Answer ID</div>`;
+            } else if (d.data.type === 'root') {
+                html += `<div>Type: Root Node</div>`;
+                html += `<div>Total Tasks: ${d.children ? d.children.length : (d._children ? d._children.length : 0)}</div>`;
+            }
+            
+            tooltip.html(html)
+                .style("left", (event.pageX + 10) + "px")
+                .style("top", (event.pageY - 10) + "px")
+                .style("display", "block")
+                .transition()
+                .duration(200)
+                .style("opacity", 1);
+        }
+        
+        function handleMouseOut() {
+            tooltip.transition()
+                .duration(200)
+                .style("opacity", 0)
+                .on("end", function() {
+                    d3.select(this).style("display", "none");
+                });
+        }
+        
+        // Update statistics
+        function updateStats(data) {
+            const tasks = new Set(data.map(d => d.taskId)).size;
+            const rules = data.length;
+            const answers = new Set();
+            
+            data.forEach(row => {
+                extractAnswerIds(row.logic).forEach(id => answers.add(id));
+            });
+            
+            const totalNodes = tasks + rules + answers.size + 1; // +1 for root
+            
+            document.getElementById("statTasks").textContent = tasks;
+            document.getElementById("statRules").textContent = rules;
+            document.getElementById("statAnswers").textContent = answers.size;
+            document.getElementById("statNodes").textContent = totalNodes;
+        }
+        
+        // Populate task filter
+        function populateTaskFilter(data) {
+            const taskFilter = document.getElementById("taskFilter");
+            taskFilter.innerHTML = '<option value="">All Tasks</option>';
+            
+            const tasks = [...new Set(data.map(d => d.taskId))];
+            tasks.sort();
+            
+            tasks.forEach(taskId => {
+                const option = document.createElement("option");
+                option.value = taskId;
+                option.textContent = taskId;
+                taskFilter.appendChild(option);
+            });
+        }
+        
+        // Control functions
+        function filterByTask() {
+            const taskId = document.getElementById("taskFilter").value;
+            currentFilter = taskId;
+            treeData = dataToTree(rawData, taskId || null);
+            renderTree();
+        }
+        
+        function changeLayout() {
+            currentLayout = document.getElementById("layoutType").value;
+            renderTree();
+        }
+        
+        function updateSpacing(value) {
+            document.getElementById("nodeSpacingValue").textContent = value;
+            nodeSpacing = parseInt(value);
+            update(root);
+        }
+        
+        function expandAll() {
+            root.children.forEach(expandRecursive);
+            update(root);
+        }
+        
+        function expandRecursive(d) {
+            if (d._children) {
+                d.children = d._children;
+                d._children = null;
+            }
+            if (d.children) {
+                d.children.forEach(expandRecursive);
+            }
+        }
+        
+        function collapseAll() {
+            root.children.forEach(collapse);
+            update(root);
+        }
+        
+        function centerView() {
+            const transform = d3.zoomIdentity.translate(margin.left, margin.top).scale(1);
+            svg.transition().duration(750).call(d3.zoom().transform, transform);
+        }
+        
+        function exportData() {
+            const dataStr = JSON.stringify(treeData, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'task-assignment-tree-data.json';
+            link.click();
+        }
+        
+        // Show UI elements
+        function showUI() {
+            document.getElementById("controls").style.display = "block";
+            document.getElementById("graph").style.display = "block";
+            document.getElementById("legend").style.display = "block";
+            document.getElementById("stats").style.display = "block";
+        }
+        
+        // Show message
+        function showMessage(message, type = 'info') {
+            const messageArea = document.getElementById("messageArea");
+            const className = type === 'error' ? 'error-message' : 'info-message';
+            messageArea.innerHTML = `<div class="${className}">${message}</div>`;
+        }
+        
+        function clearMessage() {
+            document.getElementById("messageArea").innerHTML = '';
+        }
+        
+        function showLoading() {
+            const messageArea = document.getElementById("messageArea");
+            messageArea.innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <div>Loading and processing data...</div>
+                </div>
+            `;
+        }
+        
+        // Process loaded data
+        function processLoadedData(parsedData, filename) {
+            try {
+                rawData = parsedData;
+                treeData = dataToTree(rawData);
+                
+                initSVG();
+                renderTree();
+                updateStats(rawData);
+                populateTaskFilter(rawData);
+                
+                showUI();
+                showMessage(`✅ Successfully loaded ${parsedData.length} records from ${filename}`);
+            } catch (error) {
+                console.error("Error processing data:", error);
+                showMessage(`❌ Error processing data: ${error.message}`, 'error');
+            }
+        }
+        
+        // Load data from file
+        function loadFile(file) {
+            if (!file) return;
+            
+            showLoading();
+            
+            const reader = new FileReader();
+            
+            if (file.name.endsWith('.csv')) {
+                reader.onload = function(e) {
+                    const csvText = e.target.result;
+                    const parsedData = parseCSV(csvText);
+                    processLoadedData(parsedData, file.name);
+                };
+                reader.readAsText(file);
+            } else if (file.name.endsWith('.xlsx')) {
+                reader.onload = function(e) {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const csvText = XLSX.utils.sheet_to_csv(firstSheet);
+                        
+                        const parsedData = parseCSV(csvText);
+                        processLoadedData(parsedData, file.name);
+                    } catch (error) {
+                        console.error("Error reading XLSX:", error);
+                        showMessage(`❌ Error reading Excel file: ${error.message}`, 'error');
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            } else {
+                showMessage('❌ Please upload a .xlsx or .csv file', 'error');
+            }
+        }
+        
+        // File input handler
+        document.getElementById("fileInput").addEventListener("change", function(event) {
+            loadFile(event.target.files[0]);
+        });
+        
+        // Drop zone handlers
+        const dropZone = document.getElementById("fileDropZone");
+        
+        dropZone.addEventListener("click", function() {
+            document.getElementById("fileInput").click();
+        });
+        
+        dropZone.addEventListener("dragover", function(e) {
+            e.preventDefault();
+            dropZone.classList.add("dragover");
+        });
+        
+        dropZone.addEventListener("dragleave", function(e) {
+            e.preventDefault();
+            dropZone.classList.remove("dragover");
+        });
+        
+        dropZone.addEventListener("drop", function(e) {
+            e.preventDefault();
+            dropZone.classList.remove("dragover");
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                loadFile(files[0]);
+            }
+        });
+        
+        // Initialize
+        showMessage('📂 Please upload TaskAssignmentRuleContent_9-16-25 1.xlsx or the CSV file to visualize the tree');
+    </script>
+</body>
+</html>
